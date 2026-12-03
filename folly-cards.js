@@ -450,9 +450,12 @@
   function startHoverFilm(card,si,index,delay,options){
     if(!card?.isConnected||selection.open||!isLive())return;
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    // Pointer hover always takes priority over vertical-scroll preview.
-    releaseVerticalFilmFrame();
     var opts=options||{};
+    // A moving reading page passes beneath a stationary mouse. Do not
+    // confuse that incidental pointerenter with deliberate film hovering.
+    if(Date.now()-verticalFilmLastPageScroll<700&&!opts.fromFocus&&!opts.fromSlider)return;
+    // A deliberate hover still owns the original autoplay/full-viewer route.
+    releaseVerticalFilmFrame();
     var fraction=Number.isFinite(opts.fraction)?clamp(opts.fraction,0,1):null;
     if(hoverFilm.card===card&&(hoverFilm.active||hoverFilm.timer||hoverFilm.video)){
       clearTimeout(hoverFilm.leaveTimer);hoverFilm.leaveTimer=0;
@@ -2907,9 +2910,15 @@
     // Trackpad horizontal deltas and touch swipes belong entirely to the
     // browser's native inertial scroller. Vertical mouse wheel stays vertical.
     rail.addEventListener('wheel',function(event){
-      if(Math.abs(event.deltaX)>3||event.shiftKey)markVerticalFilmManual(si);
       if(selection.open)return;
-      if(Math.abs(event.deltaX)+Math.abs(event.deltaY)>1)claimManualControl(false);
+      // Vertical wheel belongs to the page's native scroll timeline.
+      // Only intentional sideways movement takes manual gallery ownership.
+      var horizontal=event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)+2;
+      if(horizontal){
+        markVerticalFilmManual(si);
+        claimManualControl(false);
+        releaseVerticalFilmFrame();
+      }
       if(!event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
       event.preventDefault();
       rail.scrollLeft+=event.deltaY*(event.deltaMode===1?22:event.deltaMode===2?rail.clientWidth:1);
@@ -2987,8 +2996,16 @@
         if(!hoverFilm.active){stopHoverFilm();return;}
         if(!hoverFilm.followRail)scheduleHoverStop(600);
       });
+      card.addEventListener('pointermove',function(event){
+        // A stationary cursor can remain over the card after the user stops
+        // scrolling. The next deliberate movement restores 1s hover playback.
+        if(event.pointerType!=='mouse'||drag||manualMode||selection.open||
+           hoverFilm.card||Date.now()-verticalFilmLastPageScroll<700)return;
+        startHoverFilm(card,si,index,1000);
+      });
       card.addEventListener('focusin',function(event){
-        if(!manualMode&&event.target.matches('.fc-card-button'))startHoverFilm(card,si,index,1000);
+        if(!manualMode&&event.target.matches('.fc-card-button'))
+          startHoverFilm(card,si,index,1000,{fromFocus:true});
       });
       card.addEventListener('focusout',function(){
         if(hoverFilm.card===card)stopHoverFilm();
@@ -3755,6 +3772,7 @@
   // optional film clock. It never owns scrolling or the existing hover
   // player: user gestures (gallery / range / score / modal) have priority.
   var verticalFilmCleanup=null;
+  var verticalFilmLastPageScroll=0;
   var verticalFilmManualUntil=[0,0];
   var verticalFilmRailOrigin=[null,null];
   var verticalFilmScrub={
@@ -3779,7 +3797,10 @@
   function releaseVerticalFilmFrame(){
     var scrub=verticalFilmScrub,v=scrub.video;
     scrub.version++;
-    if(scrub.card)scrub.card.classList.remove('is-scroll-scrubbing');
+    if(scrub.card){
+      scrub.card.classList.remove('is-scroll-scrubbing');
+      scrub.card.style.removeProperty('--fc-card-progress');
+    }
     scrub.card=null;scrub.si=-1;scrub.index=-1;scrub.frameReady=false;
     if(v){
       v.onloadedmetadata=null;v.onloadeddata=null;v.onseeked=null;v.onerror=null;
@@ -3807,6 +3828,9 @@
     }
     var stage=SERIES[si].stages[index];
     scrub.wantedFraction=clamp((at-stage.start)/Math.max(.001,stage.end-stage.start),0,1);
+    // This two-pixel line remains useful even before Safari has decoded the
+    // requested paused frame; it is not an extra overlay or a new control.
+    card.style.setProperty('--fc-card-progress',Math.round(scrub.wantedFraction*100)+'%');
     if(scrub.card!==card){
       releaseVerticalFilmFrame();
       scrub=verticalFilmScrub;
@@ -3819,7 +3843,9 @@
       v.setAttribute('muted','');
       v.setAttribute('aria-hidden','true');
       v.setAttribute('tabindex','-1');
-      v.preload='metadata';v.controls=false;
+      // Safari often does not decode paused seeks when only metadata is
+      // available. Request actual video data for this ONE visible card.
+      v.preload='auto';v.controls=false;
       v.loop=false;
       scrub.video=v;scrub.card=card;scrub.si=si;scrub.index=index;
       scrub.wantedFraction=clamp((at-stage.start)/Math.max(.001,stage.end-stage.start),0,1);
@@ -3875,6 +3901,13 @@
       };
     }).filter(function(e){return e.root&&e.rail&&e.score;});
     var frame=0,disposed=false;
+    function pageTop(){
+      var value=window.scrollY;
+      if(!Number.isFinite(value))value=window.pageYOffset;
+      if(!Number.isFinite(value))value=document.scrollingElement?.scrollTop||0;
+      return value;
+    }
+    var lastPageTop=pageTop();
     function paint(){
       frame=0;
       if(disposed||!isLive())return;
@@ -3897,6 +3930,9 @@
         var denominator=Math.max(1,score.bottom-rail.top+vh);
         var ratio=clamp((vh-rail.top)/denominator,0,1);
         var s=SERIES[si],absolute=s.endTime*ratio;
+        // Expose the current vertical guide value for a reproducible
+        // browser check without adding another visible control.
+        e.root.dataset.fcScrollGuide=String(Math.round(ratio*1000));
         // Slider and real horizontal rail are visualizations, never new
         // scroll containers. Ignore the rail's own synthetic scroll event.
         var max=Math.max(0,e.rail.scrollWidth-e.rail.clientWidth);
@@ -3930,12 +3966,24 @@
         releaseVerticalFilmFrame();
     }
     function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(paint);}
-    window.addEventListener('scroll',schedule,{passive:true});
+    function onPageScroll(){
+      var top=pageTop();
+      if(Math.abs(top-lastPageTop)>.75){
+        verticalFilmLastPageScroll=Date.now();
+        // A real page scroll takes over from passive card hovering.
+        // Explicit slider scrubbing is protected until release.
+        if(hoverFilm.card&&!hoverFilm.scrubbing&&!hoverFilm.sliderHover)
+          stopHoverFilm();
+      }
+      lastPageTop=top;
+      schedule();
+    }
+    window.addEventListener('scroll',onPageScroll,{passive:true});
     window.addEventListener('resize',schedule,{passive:true});
     verticalFilmCleanup=function(){
       disposed=true;
       if(frame)cancelAnimationFrame(frame);
-      window.removeEventListener('scroll',schedule);
+      window.removeEventListener('scroll',onPageScroll);
       window.removeEventListener('resize',schedule);
       releaseVerticalFilmFrame();
       verticalFilmRailOrigin=[null,null];
