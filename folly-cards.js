@@ -2996,7 +2996,12 @@
     });
     rail.addEventListener('scroll',function(){
       if(isVerticalFilmRailWrite(si))return;
-      if(!(hoverFilm.followRail&&hoverFilm.si===si))markVerticalFilmManual(si);
+      if(!(hoverFilm.followRail&&hoverFilm.si===si)){
+        markVerticalFilmManual(si);
+        // Horizontal touch swipes or free wheel navigation take over the
+        // strip and discard the independent scroll-seek video decoder.
+        releaseVerticalFilmFrame();
+      }
       if(hoverFilm.card?.closest('.fc-rail')===rail&&!hoverFilm.followRail&&!hoverFilm.scrubbing&&!hoverFilm.sliderHover&&!(manualMode&&drag&&!drag.moved))stopHoverFilm();
       if(hoverFilm.followRail&&hoverFilm.si===si)return;
       if(!scrollRaf)scrollRaf=requestAnimationFrame(function(){
@@ -3049,6 +3054,7 @@
       slider.addEventListener('pointercancel',finishPreviewScrub);
       slider.addEventListener('input',function(event){
         markVerticalFilmManual(si);
+        releaseVerticalFilmFrame();
         var at=SERIES[si].endTime*clamp(Number(event.target.value)/1000,0,1);
         if(seekHoverFilmByTime(si,at))return;
         // No active preview: preserve the freely scrolling card gallery.
@@ -3066,7 +3072,10 @@
       });
     }
     rail.addEventListener('keydown',function(event){
-      if(event.key==='ArrowRight'||event.key==='ArrowLeft')markVerticalFilmManual(si);
+      if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
+        markVerticalFilmManual(si);
+        releaseVerticalFilmFrame();
+      }
       if(event.key==='ArrowRight'){focusCard(si,selection.focus[si]+1,true);event.preventDefault();}
       else if(event.key==='ArrowLeft'){focusCard(si,selection.focus[si]-1,true);event.preventDefault();}
       else if(event.key==='Enter'){select(si,selection.focus[si]);event.preventDefault();}
@@ -3762,7 +3771,9 @@
   }
   function isVerticalFilmRailWrite(si){
     var written=verticalFilmRailOrigin[si],rail=railFor(si);
-    return !!(written&&rail&&Date.now()-written.at<190&&
+    // A delayed scroll event on iPad can arrive well after 190ms;
+    // recognize our own target position until a real gesture claims it.
+    return !!(written&&rail&&
       Math.abs(rail.scrollLeft-written.left)<1.8);
   }
   function releaseVerticalFilmFrame(){
