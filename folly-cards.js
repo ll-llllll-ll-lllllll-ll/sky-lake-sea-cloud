@@ -2916,8 +2916,13 @@
     },{passive:false});
     // Mouse drag is a free pixel-wise translation, with no release centring.
     rail.addEventListener('pointerdown',function(event){
-      markVerticalFilmManual(si);
-      releaseVerticalFilmFrame();
+      // On iPad a finger-down may lead to ordinary vertical page scrolling.
+      // Reserve the manual override for actual horizontal rail movement;
+      // the rail's native scroll handler detects that direction.
+      if(event.pointerType==='mouse'){
+        markVerticalFilmManual(si);
+        releaseVerticalFilmFrame();
+      }
       if(event.pointerType==='touch'||event.pointerType==='pen'){
         claimManualControl(false);
         return;
@@ -3748,7 +3753,12 @@
     wantedFraction:0,frameReady:false
   };
   function markVerticalFilmManual(si){
-    if(si===0||si===1)verticalFilmManualUntil[si]=Date.now()+1350;
+    if(si!==0&&si!==1)return;
+    verticalFilmManualUntil[si]=Date.now()+1350;
+    // Release only the vertical guide's origin; a real gallery drag or
+    // score slider must never inherit a stale feedback lock.
+    verticalFilmRailOrigin[si]=null;
+    railOriginLocks[si]=false;
   }
   function isVerticalFilmRailWrite(si){
     var written=verticalFilmRailOrigin[si],rail=railFor(si);
@@ -3881,13 +3891,15 @@
         var max=Math.max(0,e.rail.scrollWidth-e.rail.clientWidth);
         var left=max*ratio;
         if(Math.abs(e.rail.scrollLeft-left)>1){
-          verticalFilmRailOrigin[si]={at:Date.now(),left:left};
+          var origin={at:Date.now(),left:left};
+          verticalFilmRailOrigin[si]=origin;
           railOriginLocks[si]=true;
           e.rail.scrollLeft=left;
+          // Always unlock after the scroll event has been consumed, even
+          // under slow frames. A timestamp test could strand the lock.
           requestAnimationFrame(function(){
             requestAnimationFrame(function(){
-              if(!isLive())return;
-              if(isVerticalFilmRailWrite(si))railOriginLocks[si]=false;
+              if(verticalFilmRailOrigin[si]===origin)railOriginLocks[si]=false;
             });
           });
         }
