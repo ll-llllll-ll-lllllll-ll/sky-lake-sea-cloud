@@ -450,6 +450,8 @@
   function startHoverFilm(card,si,index,delay,options){
     if(!card?.isConnected||selection.open||!isLive())return;
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    // Pointer hover always takes priority over vertical-scroll preview.
+    releaseVerticalFilmFrame();
     var opts=options||{};
     var fraction=Number.isFinite(opts.fraction)?clamp(opts.fraction,0,1):null;
     if(hoverFilm.card===card&&(hoverFilm.active||hoverFilm.timer||hoverFilm.video)){
@@ -2330,6 +2332,8 @@
     score2PointerRewind.raf=requestAnimationFrame(tick);
   }
   function seekFilmFromScore(si,absolute,opts){
+    if(!(opts&&opts.fromPointerRewind))markVerticalFilmManual(si);
+    releaseVerticalFilmFrame();
     // Direct interaction overrides the Score I return, exactly as in Score II.
     if(si===0&&score1PointerRewind.raf&&!(opts&&opts.fromPointerRewind)){
       cancelScore1PointerRewind();
@@ -2705,10 +2709,16 @@
     if(selection.open)closeProjection();
     lastTrigger=document.activeElement;
     // Continue from the real currentTime of the in-card film when applicable.
-    var resume=(hoverFilm.active&&hoverFilm.si===si&&hoverFilm.index===index&&
+    var hoverResume=(hoverFilm.active&&hoverFilm.si===si&&hoverFilm.index===index&&
       (hoverFilm.kind==='instrument')===Boolean(isInstrument)&&
       hoverFilm.video&&Number.isFinite(hoverFilm.video.currentTime))
-      ?hoverFilm.video.currentTime:0;
+      ?hoverFilm.video.currentTime:null;
+    var scrollResume=(!isInstrument&&verticalFilmScrub.si===si&&
+      verticalFilmScrub.index===index&&verticalFilmScrub.video&&
+      verticalFilmScrub.frameReady&&Number.isFinite(verticalFilmScrub.video.currentTime))
+      ?verticalFilmScrub.video.currentTime:0;
+    var resume=hoverResume!==null?hoverResume:scrollResume;
+    releaseVerticalFilmFrame();
     stopHoverFilm();
     selection.series=si;
     selection.open=true;selection.instrument=Boolean(isInstrument);selection.index=clamp(index,0,SERIES[si].stages.length-1);
@@ -2897,6 +2907,7 @@
     // Trackpad horizontal deltas and touch swipes belong entirely to the
     // browser's native inertial scroller. Vertical mouse wheel stays vertical.
     rail.addEventListener('wheel',function(event){
+      if(Math.abs(event.deltaX)>3||event.shiftKey)markVerticalFilmManual(si);
       if(selection.open)return;
       if(Math.abs(event.deltaX)+Math.abs(event.deltaY)>1)claimManualControl(false);
       if(!event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
@@ -2905,6 +2916,8 @@
     },{passive:false});
     // Mouse drag is a free pixel-wise translation, with no release centring.
     rail.addEventListener('pointerdown',function(event){
+      markVerticalFilmManual(si);
+      releaseVerticalFilmFrame();
       if(event.pointerType==='touch'||event.pointerType==='pen'){
         claimManualControl(false);
         return;
@@ -2977,6 +2990,8 @@
       });
     });
     rail.addEventListener('scroll',function(){
+      if(isVerticalFilmRailWrite(si))return;
+      if(!(hoverFilm.followRail&&hoverFilm.si===si))markVerticalFilmManual(si);
       if(hoverFilm.card?.closest('.fc-rail')===rail&&!hoverFilm.followRail&&!hoverFilm.scrubbing&&!hoverFilm.sliderHover&&!(manualMode&&drag&&!drag.moved))stopHoverFilm();
       if(hoverFilm.followRail&&hoverFilm.si===si)return;
       if(!scrollRaf)scrollRaf=requestAnimationFrame(function(){
@@ -3018,6 +3033,8 @@
         if(!hoverFilm.scrubbing)scheduleHoverStop(550);
       });
       slider.addEventListener('pointerdown',function(){
+        markVerticalFilmManual(si);
+        releaseVerticalFilmFrame();
         if(hoverFilm.si!==si||hoverFilm.kind!=='film'||!hoverFilm.card)return;
         clearTimeout(hoverFilm.leaveTimer);hoverFilm.leaveTimer=0;
         hoverFilm.scrubbing=true;hoverFilm.sliderHover=true;
@@ -3026,6 +3043,7 @@
       slider.addEventListener('pointerup',finishPreviewScrub);
       slider.addEventListener('pointercancel',finishPreviewScrub);
       slider.addEventListener('input',function(event){
+        markVerticalFilmManual(si);
         var at=SERIES[si].endTime*clamp(Number(event.target.value)/1000,0,1);
         if(seekHoverFilmByTime(si,at))return;
         // No active preview: preserve the freely scrolling card gallery.
@@ -3043,6 +3061,7 @@
       });
     }
     rail.addEventListener('keydown',function(event){
+      if(event.key==='ArrowRight'||event.key==='ArrowLeft')markVerticalFilmManual(si);
       if(event.key==='ArrowRight'){focusCard(si,selection.focus[si]+1,true);event.preventDefault();}
       else if(event.key==='ArrowLeft'){focusCard(si,selection.focus[si]-1,true);event.preventDefault();}
       else if(event.key==='Enter'){select(si,selection.focus[si]);event.preventDefault();}
@@ -3717,6 +3736,190 @@
     };
     schedule();
   }
+
+  // Folly's vertical reading span uses the native page position as an
+  // optional film clock. It never owns scrolling or the existing hover
+  // player: user gestures (gallery / range / score / modal) have priority.
+  var verticalFilmCleanup=null;
+  var verticalFilmManualUntil=[0,0];
+  var verticalFilmRailOrigin=[null,null];
+  var verticalFilmScrub={
+    video:null,card:null,si:-1,index:-1,version:0,
+    wantedFraction:0,frameReady:false
+  };
+  function markVerticalFilmManual(si){
+    if(si===0||si===1)verticalFilmManualUntil[si]=Date.now()+1350;
+  }
+  function isVerticalFilmRailWrite(si){
+    var written=verticalFilmRailOrigin[si],rail=railFor(si);
+    return !!(written&&rail&&Date.now()-written.at<190&&
+      Math.abs(rail.scrollLeft-written.left)<1.8);
+  }
+  function releaseVerticalFilmFrame(){
+    var scrub=verticalFilmScrub,v=scrub.video;
+    scrub.version++;
+    if(scrub.card)scrub.card.classList.remove('is-scroll-scrubbing');
+    scrub.card=null;scrub.si=-1;scrub.index=-1;scrub.frameReady=false;
+    if(v){
+      v.onloadedmetadata=null;v.onloadeddata=null;v.onseeked=null;v.onerror=null;
+      try{v.pause();v.removeAttribute('src');v.load();}catch(_){}
+      v.remove();
+    }
+    scrub.video=null;
+  }
+  function positionVerticalFilmFrame(si,index,at){
+    var scrub=verticalFilmScrub,root=block(si),rail=railFor(si);
+    if(!root||!rail||selection.open)return;
+    var card=root.querySelector('[data-fc-card="'+index+'"]');
+    var frame=card?.querySelector('.fc-frame');
+    if(!card||!frame){releaseVerticalFilmFrame();return;}
+    var bounds=card.getBoundingClientRect(),railBounds=rail.getBoundingClientRect();
+    // The gallery is no longer in view while the score below it is still
+    // advancing; keep the score animated without decoding an unseen film.
+    if(railBounds.bottom<0||railBounds.top>window.innerHeight||
+       bounds.right<railBounds.left+2||bounds.left>railBounds.right-2){
+      releaseVerticalFilmFrame();
+      return;
+    }
+    if(hoverFilm.card&&hoverFilm.si===si){
+      releaseVerticalFilmFrame();return;
+    }
+    var stage=SERIES[si].stages[index];
+    scrub.wantedFraction=clamp((at-stage.start)/Math.max(.001,stage.end-stage.start),0,1);
+    if(scrub.card!==card){
+      releaseVerticalFilmFrame();
+      scrub=verticalFilmScrub;
+      var token=++scrub.version;
+      var v=document.createElement('video');
+      v.className='fc-scroll-video';
+      v.muted=true;v.defaultMuted=true;v.playsInline=true;
+      v.setAttribute('playsinline','');
+      v.setAttribute('webkit-playsinline','');
+      v.setAttribute('muted','');
+      v.setAttribute('aria-hidden','true');
+      v.setAttribute('tabindex','-1');
+      v.preload='metadata';v.controls=false;
+      v.loop=false;
+      scrub.video=v;scrub.card=card;scrub.si=si;scrub.index=index;
+      scrub.wantedFraction=clamp((at-stage.start)/Math.max(.001,stage.end-stage.start),0,1);
+      scrub.frameReady=false;
+      function seek(){
+        if(scrub.version!==token||scrub.video!==v||selection.open)return;
+        if(v.seeking||!Number.isFinite(v.duration)||v.duration<=0)return;
+        var target=Math.min(Math.max(0,v.duration-.06),v.duration*scrub.wantedFraction);
+        if(Math.abs(v.currentTime-target)<.075){
+          if(v.readyState>=2){scrub.frameReady=true;card.classList.add('is-scroll-scrubbing');}
+          return;
+        }
+        try{v.currentTime=Math.max(0,target);}catch(_){}
+      }
+      v.onloadedmetadata=seek;
+      v.onloadeddata=function(){
+        if(scrub.version!==token||scrub.video!==v)return;
+        if(!v.seeking)seek();
+        if(!v.seeking&&Math.abs(v.currentTime-v.duration*scrub.wantedFraction)<.1){
+          scrub.frameReady=true;card.classList.add('is-scroll-scrubbing');
+        }
+      };
+      v.onseeked=function(){
+        if(scrub.version!==token||scrub.video!==v)return;
+        scrub.frameReady=true;card.classList.add('is-scroll-scrubbing');
+        // A rapid swipe may have advanced while Safari was decoding.
+        seek();
+      };
+      v.onerror=function(){
+        if(scrub.version===token&&scrub.video===v)releaseVerticalFilmFrame();
+      };
+      frame.appendChild(v);
+      v.src=source(SERIES[si],index);
+      try{v.load();}catch(_){}
+    }
+    var video=scrub.video;
+    if(!video||video.seeking||!Number.isFinite(video.duration)||video.duration<=0)return;
+    var desired=Math.min(Math.max(0,video.duration-.06),video.duration*scrub.wantedFraction);
+    if(Math.abs(video.currentTime-desired)>=.075){
+      try{video.currentTime=Math.max(0,desired);}catch(_){}
+    }
+  }
+  function wireVerticalFilmTimeline(){
+    if(verticalFilmCleanup){verticalFilmCleanup();verticalFilmCleanup=null;}
+    releaseVerticalFilmFrame();
+    if(!isLive())return;
+    var entries=SERIES.map(function(_,si){
+      var root=block(si);
+      return {
+        si:si,root:root,rail:railFor(si),
+        score:root?.querySelector('.fc-inline-score-device'),
+        slider:root?.querySelector('[data-fc-slider]')
+      };
+    }).filter(function(e){return e.root&&e.rail&&e.score;});
+    var frame=0,disposed=false;
+    function paint(){
+      frame=0;
+      if(disposed||!isLive())return;
+      if(selection.open||expandedScore!==-1||document.hidden){
+        releaseVerticalFilmFrame();return;
+      }
+      var vh=window.innerHeight||document.documentElement.clientHeight||1;
+      var activeVideoSeries=-1;
+      entries.forEach(function(e){
+        var rail=e.rail.getBoundingClientRect();
+        var score=e.score.getBoundingClientRect();
+        if(rail.top>=vh||score.bottom<=0)return;
+        var si=e.si;
+        if(Date.now()<verticalFilmManualUntil[si]||
+           (hoverFilm.si===si&&hoverFilm.card)||
+           (si===0&&score1PointerRewind.raf)||
+           (si===1&&score2PointerRewind.raf))return;
+        // 0: top of the video-card rail first enters the viewport.
+        // 1: bottom of the physical score image leaves the viewport.
+        var denominator=Math.max(1,score.bottom-rail.top+vh);
+        var ratio=clamp((vh-rail.top)/denominator,0,1);
+        var s=SERIES[si],absolute=s.endTime*ratio;
+        // Slider and real horizontal rail are visualizations, never new
+        // scroll containers. Ignore the rail's own synthetic scroll event.
+        var max=Math.max(0,e.rail.scrollWidth-e.rail.clientWidth);
+        var left=max*ratio;
+        if(Math.abs(e.rail.scrollLeft-left)>1){
+          verticalFilmRailOrigin[si]={at:Date.now(),left:left};
+          railOriginLocks[si]=true;
+          e.rail.scrollLeft=left;
+          requestAnimationFrame(function(){
+            requestAnimationFrame(function(){
+              if(!isLive())return;
+              if(isVerticalFilmRailWrite(si))railOriginLocks[si]=false;
+            });
+          });
+        }
+        if(e.slider&&document.activeElement!==e.slider){
+          e.slider.value=String(Math.round(ratio*1000));
+          e.slider.style.setProperty('--fc-preview-progress',(ratio*100).toFixed(2)+'%');
+        }
+        var stage=stageByTime(s,absolute);
+        if(selection.focus[si]!==stage)focusCard(si,stage,false);
+        updateInlineScore(si,absolute);
+        if(rail.bottom>0&&rail.top<vh){
+          activeVideoSeries=si;
+          positionVerticalFilmFrame(si,stage,absolute);
+        }
+      });
+      if(verticalFilmScrub.si!==-1&&verticalFilmScrub.si!==activeVideoSeries)
+        releaseVerticalFilmFrame();
+    }
+    function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(paint);}
+    window.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule,{passive:true});
+    verticalFilmCleanup=function(){
+      disposed=true;
+      if(frame)cancelAnimationFrame(frame);
+      window.removeEventListener('scroll',schedule);
+      window.removeEventListener('resize',schedule);
+      releaseVerticalFilmFrame();
+      verticalFilmRailOrigin=[null,null];
+    };
+    schedule();
+  }
+
   var filmHintCleanup=null;
   function wireFilmHints(){
     if(filmHintCleanup){filmHintCleanup();filmHintCleanup=null;}
@@ -3763,6 +3966,7 @@
     });
     wireChapterShadows();
     wireFilmHints();
+    wireVerticalFilmTimeline();
     wireChapterThreshold();
     setupPhotoReadingLayout();
     watchMechanicalScoreSizes();
@@ -3944,6 +4148,7 @@
     if(scene===next)return;
     if(pageShadeCleanup){pageShadeCleanup();pageShadeCleanup=null;}
     if(filmHintCleanup){filmHintCleanup();filmHintCleanup=null;}
+    if(verticalFilmCleanup){verticalFilmCleanup();verticalFilmCleanup=null;}
     if(chapterThresholdCleanup){chapterThresholdCleanup();chapterThresholdCleanup=null;}
     if(photoReadingCleanup){photoReadingCleanup();photoReadingCleanup=null;}
     if(folly2ScoreCleanup){folly2ScoreCleanup();folly2ScoreCleanup=null;}
