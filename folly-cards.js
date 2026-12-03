@@ -3888,6 +3888,7 @@
       try{video.currentTime=Math.max(0,desired);}catch(_){}
     }
   }
+
   function wireVerticalFilmTimeline(){
     if(verticalFilmCleanup){verticalFilmCleanup();verticalFilmCleanup=null;}
     releaseVerticalFilmFrame();
@@ -3917,24 +3918,28 @@
       var vh=window.innerHeight||document.documentElement.clientHeight||1;
       var activeVideoSeries=-1;
       entries.forEach(function(e){
-        var rail=e.rail.getBoundingClientRect();
+        var si=e.si,rail=e.rail.getBoundingClientRect();
         var score=e.score.getBoundingClientRect();
-        if(rail.top>=vh||score.bottom<=0)return;
-        var si=e.si;
         if(Date.now()<verticalFilmManualUntil[si]||
            (hoverFilm.si===si&&hoverFilm.card)||
            (si===0&&score1PointerRewind.raf)||
            (si===1&&score2PointerRewind.raf))return;
-        // 0: top of the video-card rail first enters the viewport.
-        // 1: bottom of the physical score image leaves the viewport.
+
+        // Include BOTH boundaries. Older versions skipped the very last
+        // scroll event when the score left view, and failed to rewind to 0
+        // when the card rail had gone below the screen.
+        var before=rail.top>=vh,after=score.bottom<=0;
         var denominator=Math.max(1,score.bottom-rail.top+vh);
-        var ratio=clamp((vh-rail.top)/denominator,0,1);
+        var ratio=before?0:after?1:clamp((vh-rail.top)/denominator,0,1);
+        var rounded=Math.round(ratio*1000);
+        if((before||after)&&e.root.dataset.fcScrollGuide===String(rounded))return;
+
+        // This is a read-only debug trace in the DOM: 0..1000.
+        e.root.dataset.fcScrollGuide=String(rounded);
         var s=SERIES[si],absolute=s.endTime*ratio;
-        // Expose the current vertical guide value for a reproducible
-        // browser check without adding another visible control.
-        e.root.dataset.fcScrollGuide=String(Math.round(ratio*1000));
-        // Slider and real horizontal rail are visualizations, never new
-        // scroll containers. Ignore the rail's own synthetic scroll event.
+
+        // The horizontal rail is only a visual echo. Its synthetic scroll
+        // event never becomes a new input or steals manual gestures.
         var max=Math.max(0,e.rail.scrollWidth-e.rail.clientWidth);
         var left=max*ratio;
         if(Math.abs(e.rail.scrollLeft-left)>1){
@@ -3942,8 +3947,6 @@
           verticalFilmRailOrigin[si]=origin;
           railOriginLocks[si]=true;
           e.rail.scrollLeft=left;
-          // Always unlock after the scroll event has been consumed, even
-          // under slow frames. A timestamp test could strand the lock.
           requestAnimationFrame(function(){
             requestAnimationFrame(function(){
               if(verticalFilmRailOrigin[si]===origin)railOriginLocks[si]=false;
@@ -3951,13 +3954,13 @@
           });
         }
         if(e.slider&&document.activeElement!==e.slider){
-          e.slider.value=String(Math.round(ratio*1000));
+          e.slider.value=String(rounded);
           e.slider.style.setProperty('--fc-preview-progress',(ratio*100).toFixed(2)+'%');
         }
         var stage=stageByTime(s,absolute);
         if(selection.focus[si]!==stage)focusCard(si,stage,false);
         updateInlineScore(si,absolute);
-        if(rail.bottom>0&&rail.top<vh){
+        if(!before&&!after&&rail.bottom>0&&rail.top<vh){
           activeVideoSeries=si;
           positionVerticalFilmFrame(si,stage,absolute);
         }
@@ -3970,8 +3973,6 @@
       var top=pageTop();
       if(Math.abs(top-lastPageTop)>.75){
         verticalFilmLastPageScroll=Date.now();
-        // A real page scroll takes over from passive card hovering.
-        // Explicit slider scrubbing is protected until release.
         if(hoverFilm.card&&!hoverFilm.scrubbing&&!hoverFilm.sliderHover)
           stopHoverFilm();
       }
