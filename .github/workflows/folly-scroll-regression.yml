@@ -27,6 +27,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Inspect actual live Folly scroll progress
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node <<'NODE'
           const {chromium, devices}=require('playwright');
@@ -42,12 +44,22 @@ jobs:
               const page=await context.newPage();
               // Test the new GitHub source immediately, even while Pages is
               // deploying: the surrounding HTML/CSS are the real live site.
-              const source=await (await fetch('https://raw.githubusercontent.com/ll-llllll-ll-lllllll-ll/sky-lake-sea-cloud/main/folly-cards.js',{cache:'no-store'})).text();
-              if(!source.includes('if(cluster){'))throw new Error('Cannot fetch newly fixed script');
+              // Fetch EXACTLY this commit via the authenticated GitHub API.
+              // Raw /main CDN caching once tested an older script and
+              // produced a misleading result, so do not use branch URLs.
+              const response=await fetch('https://api.github.com/repos/ll-llllll-ll-lllllll-ll/sky-lake-sea-cloud/contents/folly-cards.js?ref='+process.env.GITHUB_SHA,{
+                headers:{Authorization:'Bearer '+process.env.GITHUB_TOKEN,Accept:'application/vnd.github+json'}
+              });
+              if(!response.ok)throw new Error('Cannot fetch commit source: '+response.status);
+              const payload=await response.json();
+              const source=Buffer.from(payload.content.replace(/\\n/g,''),'base64').toString('utf8');
+              if(!source.includes("fcScrollVideo='attempt'"))throw new Error('Expected current scroll diagnostic code');
               await page.route('**/folly-cards.js*',route=>route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:source}));
               let errors=[];
               page.on('pageerror',err=>errors.push((err.stack||String(err)).slice(0,3500)));
               page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,600))});
+              page.on('response',response=>{if(response.status()>=400)errors.push(response.status()+' '+response.url())});
+              page.on('requestfailed',request=>errors.push('request failed: '+request.url()+' '+(request.failure()?.errorText||'')));
               try {
                 await page.goto('https://sky-lake-sea-cloud.space/#ruin-garden',{waitUntil:'domcontentloaded',timeout:30000});
                 await page.waitForSelector('[data-fc-rail="0"]',{timeout:15000});
