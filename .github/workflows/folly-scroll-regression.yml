@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      # We test the deployed site directly; no media-heavy repository checkout.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
