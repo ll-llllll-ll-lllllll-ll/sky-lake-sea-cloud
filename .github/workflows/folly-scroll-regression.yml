@@ -95,6 +95,8 @@ jobs:
                       slider:Number(slider.value),railLeft:Math.round(rail.scrollLeft),
                       scoreReady:root.querySelector('[data-fc-inline-score]')?.dataset.fcScoreReady,
                       videoCount:root.querySelectorAll('.fc-scroll-video').length,
+                      playingPreviews:root.querySelectorAll('.fc-card.is-previewing').length,
+                      railMax:Math.max(0,rail.scrollWidth-rail.clientWidth),
                       activeIndex:root.dataset.fcScrollActiveCard||null,
                       videoStatus:root.dataset.fcScrollVideo||null,
                       currentProgress:root.querySelector('[data-fc-card="'+(root.dataset.fcScrollActiveCard||0)+'"]')?.style.getPropertyValue('--fc-card-progress')||null,
@@ -125,6 +127,8 @@ jobs:
                       scoreFrame:root.querySelector('.fc-score2-sequence')?.dataset.fcFrame,
                       railLeft:Math.round(rail.scrollLeft),
                       videoCount:root.querySelectorAll('.fc-scroll-video').length,
+                      playingPreviews:root.querySelectorAll('.fc-card.is-previewing').length,
+                      railMax:Math.max(0,rail.scrollWidth-rail.clientWidth),
                       cardProgress:root.querySelector('[data-fc-card="'+(root.dataset.fcScrollActiveCard||0)+'"]')?.style.getPropertyValue('--fc-card-progress')||null});
                   }
                   return vals;
@@ -132,12 +136,17 @@ jobs:
                 console.log('FOLLY2 '+mode.name+' '+JSON.stringify(second));
                 console.log('ERRORS '+mode.name+' '+JSON.stringify(errors.slice(0,12)));
                 const nums=measurements.map(x=>Number(x.rootGuide));
+                // The entire strip must move linearly with the page,
+                // without pausing at individual cards or loading a video.
+                const linear=rows=>rows.every(x=>Math.abs(x.railLeft-x.railMax*Number(x.guide)/1000)<5);
+                const still=rows=>rows.every(x=>x.videoCount===0&&x.playingPreviews===0);
                 const success=nums.at(-1)>=975&&nums.at(0)<=30&&
                   nums[3]>nums[1]+100&&measurements.at(-1).railLeft>measurements[0].railLeft&&
-                  measurements.some(x=>x.activeVisible&&(x.videoCount>0||x.currentProgress))&&
+                  linear(measurements)&&still(measurements)&&
                   Number(second.at(-1)?.guide)>=975&&Number(second[1]?.guide)>Number(second[0]?.guide)+150&&
                   Number(second[2]?.guide)>Number(second[1]?.guide)+150&&
-                  Number(second[2]?.slider)>=Number(second[1]?.slider);
+                  Number(second[2]?.slider)>=Number(second[1]?.slider)&&
+                  linear(second)&&still(second);
                 console.log('RESULT '+mode.name+' '+(success?'PASS':'FAIL'));
                 if(!success)failed=true;
               } catch(e){failed=true;console.log('FAIL '+mode.name+' '+e.stack);console.log('ERRORS '+JSON.stringify(errors.slice(0,12)));}

@@ -6484,27 +6484,3 @@ html:has(.fc-room){
 .fc-room .fc-reading-copy {
   white-space: pre-line;
 }
-
-/* Folly film scroll-guide: an independent, muted, seek-only frame.
-   It never receives pointer events and never replaces hover playback. */
-.fc-room .fc-card .fc-scroll-video {
-  position:absolute;
-  inset:0;
-  z-index:3;
-  display:block;
-  width:100%;
-  height:100%;
-  object-fit:contain;
-  object-position:center;
-  background:#101310;
-  opacity:0;
-  pointer-events:none;
-  filter:brightness(1.13) contrast(1.01) saturate(1.04);
-  transition:opacity .14s ease;
-}
-.fc-room .fc-card.is-scroll-scrubbing:not(.is-previewing) .fc-scroll-video {
-  opacity:1;
-}
-@media(prefers-reduced-motion:reduce){
-  .fc-room .fc-card .fc-scroll-video {transition:none;}
-}
