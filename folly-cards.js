@@ -3945,8 +3945,29 @@
 
         // The horizontal rail is only a visual echo. Its synthetic scroll
         // event never becomes a new input or steals manual gestures.
+        // Align the REAL current stage card instead of distributing all
+        // card positions uniformly across unequal stage durations. On small
+        // screens the previous maxScroll*ratio often moved the active card
+        // completely outside the viewport, so no moving image appeared.
+        var stage=stageByTime(s,absolute);
         var max=Math.max(0,e.rail.scrollWidth-e.rail.clientWidth);
-        var left=max*ratio;
+        function cardCenter(index){
+          var card=e.root.querySelector('[data-fc-card="'+index+'"]');
+          if(!card)return max*ratio;
+          var r=card.getBoundingClientRect();
+          return clamp(e.rail.scrollLeft+
+            (r.left+r.width/2)-(rail.left+rail.width/2),0,max);
+        }
+        var currentStage=s.stages[stage];
+        var through=clamp((absolute-currentStage.start)/
+          Math.max(.001,currentStage.end-currentStage.start),0,1);
+        var nextStage=Math.min(s.stages.length-1,stage+1);
+        // Travel mostly across the playing card; during the final quarter
+        // gently move toward the next. There is no abrupt stage jump.
+        var blend=clamp((through-.75)/.25,0,1);
+        var startLeft=cardCenter(stage),nextLeft=cardCenter(nextStage);
+        var left=ratio>=.999?max:startLeft+(nextLeft-startLeft)*blend;
+        e.root.dataset.fcScrollActiveCard=String(stage);
         if(Math.abs(e.rail.scrollLeft-left)>1){
           var origin={at:Date.now(),left:left};
           verticalFilmRailOrigin[si]=origin;
@@ -3962,7 +3983,6 @@
           e.slider.value=String(rounded);
           e.slider.style.setProperty('--fc-preview-progress',(ratio*100).toFixed(2)+'%');
         }
-        var stage=stageByTime(s,absolute);
         if(selection.focus[si]!==stage)focusCard(si,stage,false);
         updateInlineScore(si,absolute);
         if(!before&&!after&&rail.bottom>0&&rail.top<vh){
