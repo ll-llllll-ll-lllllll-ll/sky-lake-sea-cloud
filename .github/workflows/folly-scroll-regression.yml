@@ -1,0 +1,94 @@
+name: Folly live scroll regression
+
+on:
+  push:
+    paths:
+      - '.github/workflows/folly-scroll-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Inspect actual live Folly scroll progress
+        shell: bash
+        run: |
+          node <<'NODE'
+          const {chromium, devices}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+            const modes=[
+              {name:'desktop',viewport:{width:1440,height:900},isMobile:false,hasTouch:false},
+              {name:'mobile',...devices['iPhone 13']}
+            ];
+            let failed=false;
+            for (const mode of modes){
+              const context=await browser.newContext({...mode,ignoreHTTPSErrors:true,locale:'zh-CN'});
+              const page=await context.newPage();
+              let errors=[];
+              page.on('pageerror',err=>errors.push(String(err).slice(0,2000)));
+              page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,600))});
+              try {
+                await page.goto('https://sky-lake-sea-cloud.space/#ruin-garden',{waitUntil:'domcontentloaded',timeout:30000});
+                await page.waitForSelector('[data-fc-rail="0"]',{timeout:15000});
+                await page.waitForTimeout(1200);
+                const info=await page.evaluate(()=>{
+                  const r=document.querySelector('[data-fc-rail="0"]');
+                  const score=document.querySelector('[data-fc-series-block="0"] .fc-inline-score-device');
+                  const root=document.querySelector('[data-fc-series-block="0"]');
+                  return {htmlOverflow:getComputedStyle(document.documentElement).overflowY,bodyOverflow:getComputedStyle(document.body).overflowY,
+                    scrollingElement:document.scrollingElement?.tagName,
+                    docHeight:document.documentElement.scrollHeight,viewport:innerHeight,
+                    railWidth:r?.scrollWidth,railClient:r?.clientWidth,
+                    scoreExists:!!score,scoreBottom:score?.getBoundingClientRect().bottom,
+                    railTop:r?.getBoundingClientRect().top,guide:root?.dataset.fcScrollGuide,
+                    scriptSrc:[...document.scripts].find(s=>s.src.includes('folly-cards.js'))?.src};
+                });
+                console.log('ENV '+mode.name+' '+JSON.stringify(info));
+                const measurements=await page.evaluate(async()=>{
+                  const rail=document.querySelector('[data-fc-rail="0"]');
+                  const score=document.querySelector('[data-fc-series-block="0"] .fc-inline-score-device');
+                  const root=document.querySelector('[data-fc-series-block="0"]');
+                  const slider=root.querySelector('[data-fc-slider]');
+                  const top=scrollY+rail.getBoundingClientRect().top;
+                  const last=scrollY+score.getBoundingClientRect().bottom;
+                  const first=Math.max(0,top-innerHeight+5);
+                  const end=Math.max(first+300,last+15);
+                  const rows=[];
+                  const sleep=t=>new Promise(done=>setTimeout(done,t));
+                  for(const t of [0,.2,.4,.6,.8,1]){
+                    window.scrollTo({top:first+(end-first)*t,behavior:'instant'});
+                    await sleep(300);
+                    rows.push({t,y:Math.round(scrollY),rootGuide:root.dataset.fcScrollGuide||null,
+                      slider:Number(slider.value),railLeft:Math.round(rail.scrollLeft),
+                      scoreReady:root.querySelector('[data-fc-inline-score]')?.dataset.fcScoreReady,
+                      videoCount:root.querySelectorAll('.fc-scroll-video').length});
+                  }
+                  return rows;
+                });
+                console.log('MEASURE '+mode.name+' '+JSON.stringify(measurements));
+                console.log('ERRORS '+mode.name+' '+JSON.stringify(errors.slice(0,12)));
+                const nums=measurements.map(x=>Number(x.rootGuide));
+                const success=nums.at(-1)>=975&&nums.at(0)<=30&&
+                  nums[3]>nums[1]+100&&measurements.at(-1).railLeft>measurements[0].railLeft;
+                console.log('RESULT '+mode.name+' '+(success?'PASS':'FAIL'));
+                if(!success)failed=true;
+              } catch(e){failed=true;console.log('FAIL '+mode.name+' '+e.stack);console.log('ERRORS '+JSON.stringify(errors.slice(0,12)));}
+              await context.close();
+            }
+            await browser.close();
+            if(failed)process.exitCode=1;
+          })().catch(e=>{console.error(e.stack);process.exitCode=1});
+          NODE
