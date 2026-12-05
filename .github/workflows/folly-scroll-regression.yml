@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - '.github/workflows/folly-scroll-regression.yml'
+      - 'folly-cards.js'
+      - 'folly-cards.css'
+      - 'index.html'
   workflow_dispatch:
 
 permissions:
@@ -37,8 +40,13 @@ jobs:
             for (const mode of modes){
               const context=await browser.newContext({...mode,ignoreHTTPSErrors:true,locale:'zh-CN'});
               const page=await context.newPage();
+              // Test the new GitHub source immediately, even while Pages is
+              // deploying: the surrounding HTML/CSS are the real live site.
+              const source=await (await fetch('https://raw.githubusercontent.com/ll-llllll-ll-lllllll-ll/sky-lake-sea-cloud/main/folly-cards.js',{cache:'no-store'})).text();
+              if(!source.includes('if(cluster){'))throw new Error('Cannot fetch newly fixed script');
+              await page.route('**/folly-cards.js*',route=>route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:source}));
               let errors=[];
-              page.on('pageerror',err=>errors.push(String(err).slice(0,2000)));
+              page.on('pageerror',err=>errors.push((err.stack||String(err)).slice(0,3500)));
               page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,600))});
               try {
                 await page.goto('https://sky-lake-sea-cloud.space/#ruin-garden',{waitUntil:'domcontentloaded',timeout:30000});

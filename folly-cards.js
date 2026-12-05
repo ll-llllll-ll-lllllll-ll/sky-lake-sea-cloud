@@ -3115,21 +3115,26 @@
       video.controls=true;
       selection.paused=true;syncPlayButton();
     });
+    // Folly II intentionally has no modal score cluster: its notation
+    // lives beneath the film strip. Do not let an absent optional control
+    // abort every later chapter initializer (including vertical scroll).
     var cluster=overlay.querySelector('.fc-score-cluster');
-    cluster.addEventListener('pointerenter',function(){
-      if(window.matchMedia('(hover:hover)').matches)cluster.classList.add('is-magnetic');
-    });
-    cluster.addEventListener('pointerleave',function(){
-      cluster.classList.remove('is-magnetic');
-      cluster.style.setProperty('--fc-magnet-x','0px');
-      cluster.style.setProperty('--fc-magnet-y','0px');
-    });
-    cluster.addEventListener('pointermove',function(ev){
-      if(!cluster.classList.contains('is-magnetic'))return;
-      var r=cluster.getBoundingClientRect();
-      cluster.style.setProperty('--fc-magnet-x',(((ev.clientX-r.left)/r.width-.5)*9).toFixed(1)+'px');
-      cluster.style.setProperty('--fc-magnet-y',(((ev.clientY-r.top)/r.height-.5)*8).toFixed(1)+'px');
-    },{passive:true});
+    if(cluster){
+      cluster.addEventListener('pointerenter',function(){
+        if(window.matchMedia('(hover:hover)').matches)cluster.classList.add('is-magnetic');
+      });
+      cluster.addEventListener('pointerleave',function(){
+        cluster.classList.remove('is-magnetic');
+        cluster.style.setProperty('--fc-magnet-x','0px');
+        cluster.style.setProperty('--fc-magnet-y','0px');
+      });
+      cluster.addEventListener('pointermove',function(ev){
+        if(!cluster.classList.contains('is-magnetic'))return;
+        var r=cluster.getBoundingClientRect();
+        cluster.style.setProperty('--fc-magnet-x',(((ev.clientX-r.left)/r.width-.5)*9).toFixed(1)+'px');
+        cluster.style.setProperty('--fc-magnet-y',(((ev.clientY-r.top)/r.height-.5)*8).toFixed(1)+'px');
+      },{passive:true});
+    }
     var lever=overlay.querySelector('[data-fc-inspect-lever]');
     if(lever)lever.addEventListener('input',function(){
       if(selection.series!==si)return;
