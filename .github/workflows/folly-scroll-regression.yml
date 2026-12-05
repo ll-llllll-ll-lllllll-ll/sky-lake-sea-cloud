@@ -84,6 +84,8 @@ jobs:
                       scoreReady:root.querySelector('[data-fc-inline-score]')?.dataset.fcScoreReady,
                       videoCount:root.querySelectorAll('.fc-scroll-video').length,
                       activeIndex:root.dataset.fcScrollActiveCard||null,
+                      videoStatus:root.dataset.fcScrollVideo||null,
+                      currentProgress:root.querySelector('[data-fc-card="'+(root.dataset.fcScrollActiveCard||0)+'"]')?.style.getPropertyValue('--fc-card-progress')||null,
                       activeVisible:(()=>{
                         const card=root.querySelector('[data-fc-card="'+(root.dataset.fcScrollActiveCard||0)+'"]');
                         if(!card)return false;

@@ -3817,18 +3817,24 @@
   function positionVerticalFilmFrame(si,index,at){
     var scrub=verticalFilmScrub,root=block(si),rail=railFor(si);
     if(!root||!rail||selection.open)return;
+    root.dataset.fcScrollVideo='attempt';
     var card=root.querySelector('[data-fc-card="'+index+'"]');
     var frame=card?.querySelector('.fc-frame');
-    if(!card||!frame){releaseVerticalFilmFrame();return;}
+    if(!card||!frame){
+      root.dataset.fcScrollVideo='missing-card';
+      releaseVerticalFilmFrame();return;
+    }
     var bounds=card.getBoundingClientRect(),railBounds=rail.getBoundingClientRect();
     // The gallery is no longer in view while the score below it is still
     // advancing; keep the score animated without decoding an unseen film.
     if(railBounds.bottom<0||railBounds.top>window.innerHeight||
        bounds.right<railBounds.left+2||bounds.left>railBounds.right-2){
+      root.dataset.fcScrollVideo='offscreen';
       releaseVerticalFilmFrame();
       return;
     }
     if(hoverFilm.card&&hoverFilm.si===si){
+      root.dataset.fcScrollVideo='hover-preview';
       releaseVerticalFilmFrame();return;
     }
     var stage=SERIES[si].stages[index];
@@ -3876,13 +3882,18 @@
       v.onseeked=function(){
         if(scrub.version!==token||scrub.video!==v)return;
         scrub.frameReady=true;card.classList.add('is-scroll-scrubbing');
+        root.dataset.fcScrollVideo='ready';
         // A rapid swipe may have advanced while Safari was decoding.
         seek();
       };
       v.onerror=function(){
-        if(scrub.version===token&&scrub.video===v)releaseVerticalFilmFrame();
+        if(scrub.version===token&&scrub.video===v){
+          root.dataset.fcScrollVideo='media-error-'+(v.error?.code||'unknown');
+          releaseVerticalFilmFrame();
+        }
       };
       frame.appendChild(v);
+      root.dataset.fcScrollVideo='attached';
       v.src=source(SERIES[si],index);
       try{v.load();}catch(_){}
     }
@@ -3979,11 +3990,13 @@
             });
           });
         }
+        if(selection.focus[si]!==stage)focusCard(si,stage,false);
+        // focusCard tracks the horizontal gallery; set the TRUE vertical
+        // time last so that its own slider value cannot overwrite it.
         if(e.slider&&document.activeElement!==e.slider){
           e.slider.value=String(rounded);
           e.slider.style.setProperty('--fc-preview-progress',(ratio*100).toFixed(2)+'%');
         }
-        if(selection.focus[si]!==stage)focusCard(si,stage,false);
         updateInlineScore(si,absolute);
         if(!before&&!after&&rail.bottom>0&&rail.top<vh){
           activeVideoSeries=si;
