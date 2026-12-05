@@ -96,11 +96,36 @@ jobs:
                   return rows;
                 });
                 console.log('MEASURE '+mode.name+' '+JSON.stringify(measurements));
+                const second=await page.evaluate(async()=>{
+                  const root=document.querySelector('[data-fc-series-block="1"]');
+                  const rail=root?.querySelector('[data-fc-rail]');
+                  const score=root?.querySelector('.fc-inline-score-device');
+                  if(!root||!rail||!score)return [{error:'Missing Folly II section'}];
+                  const top=scrollY+rail.getBoundingClientRect().top;
+                  const end=scrollY+score.getBoundingClientRect().bottom;
+                  const first=Math.max(0,top-innerHeight+5);
+                  const vals=[];
+                  for(const t of [.05,.35,.65,.95,1]){
+                    window.scrollTo({top:first+(end-first)*t,behavior:'instant'});
+                    await new Promise(done=>setTimeout(done,220));
+                    vals.push({t,guide:root.dataset.fcScrollGuide,
+                      slider:Number(root.querySelector('[data-fc-slider]').value),
+                      scoreFrame:root.querySelector('.fc-score2-sequence')?.dataset.fcFrame,
+                      railLeft:Math.round(rail.scrollLeft),
+                      videoCount:root.querySelectorAll('.fc-scroll-video').length,
+                      cardProgress:root.querySelector('[data-fc-card="'+(root.dataset.fcScrollActiveCard||0)+'"]')?.style.getPropertyValue('--fc-card-progress')||null});
+                  }
+                  return vals;
+                });
+                console.log('FOLLY2 '+mode.name+' '+JSON.stringify(second));
                 console.log('ERRORS '+mode.name+' '+JSON.stringify(errors.slice(0,12)));
                 const nums=measurements.map(x=>Number(x.rootGuide));
                 const success=nums.at(-1)>=975&&nums.at(0)<=30&&
                   nums[3]>nums[1]+100&&measurements.at(-1).railLeft>measurements[0].railLeft&&
-                  measurements.some(x=>x.activeVisible&&x.videoCount>0);
+                  measurements.some(x=>x.activeVisible&&(x.videoCount>0||x.currentProgress))&&
+                  Number(second.at(-1)?.guide)>=975&&Number(second[1]?.guide)>Number(second[0]?.guide)+150&&
+                  Number(second[2]?.guide)>Number(second[1]?.guide)+150&&
+                  Number(second[2]?.slider)>=Number(second[1]?.slider);
                 console.log('RESULT '+mode.name+' '+(success?'PASS':'FAIL'));
                 if(!success)failed=true;
               } catch(e){failed=true;console.log('FAIL '+mode.name+' '+e.stack);console.log('ERRORS '+JSON.stringify(errors.slice(0,12)));}

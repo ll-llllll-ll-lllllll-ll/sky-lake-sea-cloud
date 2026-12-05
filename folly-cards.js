@@ -3887,10 +3887,16 @@
         seek();
       };
       v.onerror=function(){
-        if(scrub.version===token&&scrub.video===v){
-          root.dataset.fcScrollVideo='media-error-'+(v.error?.code||'unknown');
-          releaseVerticalFilmFrame();
-        }
+        if(scrub.version!==token||scrub.video!==v)return;
+        root.dataset.fcScrollVideo='media-error-'+(v.error?.code||'unknown');
+        // Mobile browsers may reject seek-only media. Retain the existing
+        // artwork thumbnail and the genuine time line instead of clearing
+        // all visual progress. Other cards and the full viewer are untouched.
+        v.onerror=null;
+        try{v.pause();v.removeAttribute('src');v.load();}catch(_){}
+        v.remove();
+        scrub.video=null;
+        scrub.frameReady=false;
       };
       frame.appendChild(v);
       root.dataset.fcScrollVideo='attached';
