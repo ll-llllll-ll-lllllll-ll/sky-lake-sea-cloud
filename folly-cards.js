@@ -453,7 +453,7 @@
     var opts=options||{};
     // A moving reading page passes beneath a stationary mouse. Do not
     // confuse that incidental pointerenter with deliberate film hovering.
-    if(Date.now()-verticalFilmLastPageScroll<700&&!opts.fromFocus&&!opts.fromSlider)return;
+    if(Date.now()-verticalFilmLastPageScroll<700&&!opts.fromFocus&&!opts.fromSlider&&!opts.fromPageHover)return;
     // A deliberate hover still owns the original autoplay/full-viewer route.
     
     var fraction=Number.isFinite(opts.fraction)?clamp(opts.fraction,0,1):null;
@@ -2883,6 +2883,43 @@
     if(!rail||!root)return;
     var drag=null,scrollRaf=0,manualMode=false;
     var slider=root.querySelector('[data-fc-slider]');
+    var pendingPageHover=null,pageHoverTimer=0;
+    function cancelPageHover(){
+      clearTimeout(pageHoverTimer);
+      pageHoverTimer=0;pendingPageHover=null;
+    }
+    // A real mouse gesture during vertical scrolling is an intent, not a
+    // discarded enter event. Keep the gallery moving until scrolling settles.
+    function queuePageHover(card,index){
+      if(pendingPageHover?.card===card)return;
+      cancelPageHover();
+      var intent={card:card,index:index,due:Date.now()+1000};
+      pendingPageHover=intent;
+      function check(){
+        pageHoverTimer=0;
+        if(pendingPageHover!==intent)return;
+        if(!card.isConnected||!isLive()||drag||manualMode||selection.open||
+           expandedScore!==-1||document.hidden||hoverFilm.card){
+          cancelPageHover();return;
+        }
+        var p=verticalFilmPointer;
+        var hit=p.x===null?null:document.elementFromPoint(p.x,p.y);
+        if(hit?.closest('.fc-card')!==card){
+          cancelPageHover();return;
+        }
+        var remaining=Math.max(intent.due-Date.now(),
+          180-(Date.now()-verticalFilmLastPageScroll));
+        if(remaining>0){
+          pageHoverTimer=window.setTimeout(check,remaining);
+          return;
+        }
+        cancelPageHover();
+        // The 1s dwell has already elapsed. Bypass only the old 700ms
+        // suppression window, after verifying the real hit and scroll idle.
+        startHoverFilm(card,si,index,0,{fromPageHover:true});
+      }
+      pageHoverTimer=window.setTimeout(check,1000);
+    }
     function syncRange(){
       if(!slider||document.activeElement===slider||(hoverFilm.followRail&&hoverFilm.si===si))return;
       var max=Math.max(0,rail.scrollWidth-rail.clientWidth);
@@ -2892,6 +2929,7 @@
     // completely left the gallery. This prevents hover-enter events from
     // stealing control while the strip is being dragged.
     function claimManualControl(preserveFrame){
+      cancelPageHover();
       manualMode=true;
       if(hoverFilm.si!==si||hoverFilm.kind!=='film')return;
       // A pending dwell timer or video metadata load must not resume
@@ -2983,11 +3021,23 @@
       card.addEventListener('pointerenter',function(event){
         if(event.pointerType!=='mouse'||drag||manualMode||selection.open||
            (hoverFilm.followRail&&hoverFilm.si===si))return;
-        // Intentional dwell: no instant play when a moving gallery passes
-        // beneath the pointer. Pressing anywhere always takes control.
+        if(Date.now()-verticalFilmLastPageScroll<700){
+          // Layout-driven enter events keep the same viewport coordinates.
+          // Only actual mouse displacement can arm a deferred preview.
+          var p=verticalFilmPointer;
+          if(!hoverFilm.card&&p.x!==null&&
+             (event.clientX!==p.x||event.clientY!==p.y)){
+            p.x=event.clientX;p.y=event.clientY;
+            queuePageHover(card,index);
+          }
+          return;
+        }
+        if(pendingPageHover?.card===card)return;
+        cancelPageHover();
         startHoverFilm(card,si,index,1000);
       });
       card.addEventListener('pointerleave',function(){
+        if(pendingPageHover?.card===card)cancelPageHover();
         if(hoverFilm.card!==card)return;
         // Dwell is valid only while this particular card is still hovered.
         // Once playback is active, allow the moving film to drift freely.
@@ -2995,15 +3045,21 @@
         if(!hoverFilm.followRail)scheduleHoverStop(600);
       });
       card.addEventListener('pointermove',function(event){
-        // A stationary cursor can remain over the card after the user stops
-        // scrolling. The next deliberate movement restores 1s hover playback.
         if(event.pointerType!=='mouse'||drag||manualMode||selection.open||
-           hoverFilm.card||Date.now()-verticalFilmLastPageScroll<700)return;
+           hoverFilm.card||!verticalFilmPointer.moved)return;
+        if(pendingPageHover?.card===card)return;
+        if(Date.now()-verticalFilmLastPageScroll<700){
+          queuePageHover(card,index);
+          return;
+        }
+        cancelPageHover();
         startHoverFilm(card,si,index,1000);
       });
       card.addEventListener('focusin',function(event){
-        if(!manualMode&&event.target.matches('.fc-card-button'))
+        if(!manualMode&&event.target.matches('.fc-card-button')){
+          cancelPageHover();
           startHoverFilm(card,si,index,1000,{fromFocus:true});
+        }
       });
       card.addEventListener('focusout',function(){
         if(hoverFilm.card===card)stopHoverFilm();
@@ -3030,6 +3086,7 @@
       // hover after exiting the rail is required to resume the sequence.
     },{passive:true});
     rail.addEventListener('pointerleave',function(){
+      cancelPageHover();
       if(!drag)manualMode=false;
       if(hoverFilm.si===si&&!hoverFilm.sliderHover&&!hoverFilm.scrubbing)
         scheduleHoverStop(380);
@@ -3058,6 +3115,7 @@
         if(!hoverFilm.scrubbing)scheduleHoverStop(550);
       });
       slider.addEventListener('pointerdown',function(){
+        cancelPageHover();
         markVerticalFilmManual(si);
         
         if(hoverFilm.si!==si||hoverFilm.kind!=='film'||!hoverFilm.card)return;
@@ -3068,6 +3126,7 @@
       slider.addEventListener('pointerup',finishPreviewScrub);
       slider.addEventListener('pointercancel',finishPreviewScrub);
       slider.addEventListener('input',function(event){
+        cancelPageHover();
         markVerticalFilmManual(si);
         
         var at=SERIES[si].endTime*clamp(Number(event.target.value)/1000,0,1);
@@ -3776,6 +3835,7 @@
   // player: user gestures (gallery / range / score / modal) have priority.
   var verticalFilmCleanup=null;
   var verticalFilmLastPageScroll=0;
+  var verticalFilmPointer={x:null,y:null,moved:false};
   var verticalFilmManualUntil=[0,0];
   var verticalFilmRailOrigin=[null,null];
   function markVerticalFilmManual(si){
@@ -3881,6 +3941,20 @@
       lastPageTop=top;
       schedule();
     }
+    function trackMouse(event){
+      if(event.pointerType!=='mouse')return;
+      var p=verticalFilmPointer;
+      p.moved=p.x===null||p.x!==event.clientX||p.y!==event.clientY;
+      p.x=event.clientX;p.y=event.clientY;
+    }
+    function clearMouse(event){
+      if(event.pointerType==='mouse'&&!event.relatedTarget){
+        verticalFilmPointer.x=null;verticalFilmPointer.y=null;
+        verticalFilmPointer.moved=false;
+      }
+    }
+    document.addEventListener('pointermove',trackMouse,true);
+    document.addEventListener('pointerout',clearMouse,true);
     window.addEventListener('scroll',onPageScroll,{passive:true});
     window.addEventListener('resize',schedule,{passive:true});
     verticalFilmCleanup=function(){
@@ -3888,6 +3962,9 @@
       if(frame)cancelAnimationFrame(frame);
       window.removeEventListener('scroll',onPageScroll);
       window.removeEventListener('resize',schedule);
+      document.removeEventListener('pointermove',trackMouse,true);
+      document.removeEventListener('pointerout',clearMouse,true);
+      verticalFilmPointer={x:null,y:null,moved:false};
       
       verticalFilmRailOrigin=[null,null];
     };
