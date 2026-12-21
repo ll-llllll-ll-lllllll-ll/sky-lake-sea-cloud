@@ -3434,3 +3434,27 @@ input, textarea, [contenteditable="true"], [contenteditable=""] {
   mask:var(--site-link-arrow-shape) center / contain no-repeat;
   pointer-events:none;
 }
+
+/* Room by the Lake. The first passage follows the painting and the second follows the installation. */
+.room-view[data-room="room-by-the-lake"] .lake-essay {
+  width: min(calc(100% - 48px), 36em);
+  margin: clamp(58px, 10svh, 120px) auto clamp(80px, 15svh, 150px);
+  color: #edeae4;
+  font: 400 clamp(16px, 1.28vw, 18px)/2 var(--serif);
+  letter-spacing: .015em;
+  line-break: strict;
+  text-wrap: pretty;
+}
+.room-view[data-room="room-by-the-lake"] .lake-essay:lang(en) {
+  width: min(calc(100% - 48px), 32em);
+  font-size: clamp(19px, 1.55vw, 22px);
+  line-height: 1.62;
+  letter-spacing: normal;
+}
+.room-view[data-room="room-by-the-lake"] .lake-essay p { margin: 0; }
+.room-view[data-room="room-by-the-lake"] .lake-essay p + p { margin-top: 1.18em; }
+.room-view[data-room="room-by-the-lake"] .room-scroll > .room-image:has(+ .lake-essay) {
+  margin-bottom: clamp(38px, 7svh, 76px);
+}
+.room-view[data-room="room-by-the-lake"] .room-image + .lake-essay { margin-top: 0; }
+.room-view[data-room="room-by-the-lake"] .lake-essay + .room-image { margin-top: 0; }

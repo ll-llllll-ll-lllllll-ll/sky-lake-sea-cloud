@@ -1253,11 +1253,18 @@ function renderRoom(item) {
 
   images.forEach(function(image, index) {
     html += '<figure class="room-image' + (image.fit === "contain" ? " is-contain" : "") + '">' +
-      '<img src="' + image.src + '" alt="" ' + (index ? 'loading="lazy"' : "") + " />" +
+      '<img src="' + image.src + '" alt="' + escapeHtml(localised(image.alt)) + '" ' + (index ? 'loading="lazy"' : "") + " />" +
       '<figcaption>' + escapeHtml(localised(image.caption)) + "</figcaption>" +
     "</figure>";
     // The title and first painting form a single floor-level composition.
     if (item.slug === "room-by-the-lake" && index === 0) html += "</div>";
+    if (item.slug === "room-by-the-lake" && image.paragraphs) {
+      html += '<div class="lake-essay">' + localised(image.paragraphs).map(function(paragraph) {
+        var text = escapeHtml(paragraph);
+        if (state.lang === "en") text = text.replace("The Ambassadors", "<em>The Ambassadors</em>");
+        return "<p>" + text + "</p>";
+      }).join("") + "</div>";
+    }
   });
   if (item.slug === "room-by-the-lake" && !images.length) html += "</div>";
 
@@ -1588,6 +1595,31 @@ render();
     lakeRoom.images = [
       {
         src: "./collection/room-by-the-lake/room-by-the-lake.jpg",
+        alt: {
+          "zh": "两扇窗之间是白色的墙角，窗外只有深蓝的湖水。几片碎玻璃散落在暗红色地毯上。",
+          "en": "Dark water fills two windows on either side of a white corner. Shards of glass lie on the deep red carpet.",
+          "ja": "白い壁の隅を挟む二つの窓いっぱいに、深い青の湖面が広がる。暗い赤の絨毯にガラスの破片が散っている。"
+        },
+        paragraphs: {
+          "zh": [
+            "用手遮住其中一扇窗，我便又相信窗外是密西根湖了。遮住哪一扇都可以。",
+            "我没有画对岸。水一直铺到画布的边缘，目光原可以走得很远。偏偏在这间屋子的角落里，我又开了一扇窗。于是，眼看着一道波纹隐入两扇窗之间的白墙，我便急于到另一边去找它的下半截。",
+            "起初只觉得中间有一小段怎么也接不上。顺着水纹细看，两边的湖面似乎各自向内倾斜了那么一点。想借左边的风景来校正右边，左边的也可疑起来。目光在两扇窗之间来回了几次，最后还是沿着窗台，退回到自己脚下。",
+            "也许是我站错了地方。"
+          ],
+          "en": [
+            "If I cover one of the windows with my hand, I can believe in Lake Michigan again. Either window will do.",
+            "I left the far shore out of the painting. The water runs right off the edges of the canvas. My eye might have traveled a long way out over the lake if I hadn’t gone and put a second window in that corner. Now the moment a ripple slips behind the white wall between the windows, I’m in a hurry to pick it up again on the other side.",
+            "At first there’s just a little stretch in the middle I can’t quite account for. Following the ripples, I begin to see a slight inward tilt to the water on either side. I take the view on the left as my guide and try to level the water on the right. By then I have my doubts about the left one, too. After a few trips back and forth, my eye follows the line of a sill back to my feet.",
+            "Perhaps I’m standing in the wrong place."
+          ],
+          "ja": [
+            "片方の窓を手で覆うと、窓の外にミシガン湖があると、また素直に信じられる。覆うのはどちらの窓でもいい。",
+            "対岸は描かなかった。水面はそのままカンヴァスの縁を越えて広がってゆく。目はいくらでも遠くまで行けたはずなのに、私はわざわざ部屋の隅にもう一つ窓をあけた。ひとすじのさざ波が二つの窓のあいだの白い壁に隠れるやいなや、もう片方の窓にその続きを探している。",
+            "初めは、真ん中のほんのわずかなところだけが、どうしてもつながらなかった。波の筋を目でたどっていると、左右の水面がそれぞれわずかに内側へ傾いているように見えてくる。左の景色を頼りに右の傾きを直そうとすると、頼りにした左のほうも怪しくなる。二つの窓を何度か行き来した目は、結局、窓台の線に沿って足もとへ戻ってくる。",
+            "私の立つ場所が悪いのかもしれない。"
+          ]
+        },
         fit: "contain",
         caption: {
           zh: "room by the lake, 2020 · 布面油画 · 60 × 91 cm · 密西根湖",
@@ -1597,6 +1629,58 @@ render();
       },
       {
         src: "./collection/room-by-the-lake/painting-on-site.jpg",
+        alt: {
+          "zh": "画布立在五角形房间的地板上，画里的墙脚与两侧真实的墙脚几乎接在一起。",
+          "en": "The canvas rests on the floor of a five-sided room. The bases of the painted walls almost meet those of the room on either side.",
+          "ja": "五角形の部屋の床に置かれた絵。実際の壁と床の境が、絵の中の壁際にほとんどつながって見える。"
+        },
+        paragraphs: {
+          "zh": [
+            "我把这幅画搁在一间五角形的屋子里，正好占了多出来的那一角。画布的下沿挨着地板。我得弯下腰来，慢慢挪动，直到两侧的墙脚越过画布的边缘，沿着红地毯一直伸进画里。",
+            "我想起小汉斯·霍尔拜因的《大使们》里，斜斜地掠过两人脚前的那一抹灰白。走到画的右侧，贴近了看，才认出一颗头骨。我喜欢的是，恰好在那颗头骨恢复了寻常模样的地方，两位原本站得端端正正的大使却歪了。",
+            "我倒是找到了一个能把两间屋子接在一起的位置。湖却没能和它自己接上。",
+            "隔在这两片水面之间的，究竟是多宽的一堵墙，还是多久的一段时间？我甚至拿不准，两扇窗外是不是同一个傍晚。",
+            "屋里浮着一层旧油画里常有的柔光。红地毯给这光一照，暗红里却泛出一层怪异的亮，倒像是屋里拧上了一只廉价的灯泡。一件家具在这里摆了许多年，搬走以后，四只脚压出的浅坑里积了灰，霉斑在绒毛间慢慢洇开。",
+            "地毯都来得及发霉了，那道波纹还没有从另一扇窗里出来。",
+            "我已经看穿了，竟然还在等。窗外那一片平静，到这时才叫人绝望。",
+            "可是，那道波纹倘若当真过不来，又是怎么凭着那么一点柔软的力气，震碎了玻璃，濡湿了我脚下的地毯？",
+            "腰弯得这样低，我几乎和这间屋子脸贴着脸了。两扇窗也在看我。白色的窗框在两眼之间长到了一起，隐约有了眉骨和鼻梁的形状。它张着嘴，几颗脱落的牙齿散在暗红的舌面上。",
+            "想起那位张开嘴给老子看的老人。舌头还在吗？还在。牙齿呢？已经没有了。好像一个人得活到那么老，才好张一张嘴，把水的道理讲给人听。",
+            "只是我把牙齿画成了玻璃。等这条柔软的舌头也烂尽了，它们还在。",
+            "可我画那些碎玻璃的时候，改动得最多的，偏偏是底下的地毯。这里的红稍稍深一点，一根线经过那里时，稍稍偏过去一点，再沿着断口留下一丝光，玻璃就出来了。",
+            "要是现在把地毯从画布上一点一点抹掉，不知道还能剩下多少玻璃。"
+          ],
+          "en": [
+            "I set the painting in the extra corner of a five-sided room, its lower edge resting on the floor. I had to bend down and shift my weight a little at a time until the lines where the walls met the floor ran on past the edges of the canvas, along either side of the red carpet.",
+            "In Holbein’s The Ambassadors, a long, pale streak runs diagonally across the floor at the feet of the two men. Only when you come up close on the right do you recognize a skull. What I like is that from the very spot where the skull resumes its familiar proportions, the two ambassadors, who stood so straight a moment ago, have gone quite askew.",
+            "I did find a place where the two rooms joined. I couldn’t get the lake to meet itself.",
+            "How wide a wall separates those two stretches of water? Or should I be asking how much time has elapsed between them? I wonder if the two windows even look out on the same evening.",
+            "The room has the soft light of an old painting. On the carpet it gives the dark red a faint, eerie glow I associate with cheap electric light. A piece of furniture stood here for years. Dust has settled into the four shallow hollows its feet left behind, and patches of mold are slowly spreading through the pile.",
+            "The carpet has had time to grow moldy. That ripple has yet to appear in the other window.",
+            "I’ve seen through the trick and I’m still waiting. Only now do I begin to feel a kind of despair in the calm of that water.",
+            "But if that ripple can’t get across, how could so gentle a movement have shaken the glass to pieces and soaked the carpet under my feet?",
+            "Bent over this far, I’m practically nose to nose with the room. The windows are looking back at me. Between the two eyes the white frames have grown together. I can just make out the brow of a skull and the bridge of a nose. The mouth is open. A few teeth have fallen out and lie scattered on a dark red tongue.",
+            "I think of the old man who opened his mouth for Laozi to look inside. Was his tongue still there? It was. And his teeth? Gone. Perhaps you have to live to be that old before you can explain so much about water simply by opening your mouth.",
+            "But I’ve given this mouth teeth of glass. They’ll still be there long after the soft tongue has rotted away.",
+            "When I painted the broken glass, though, what I kept going back to was the carpet underneath. Darken the red a shade here, let a line veer ever so slightly there, leave a sliver of light along a broken edge, and there was the glass.",
+            "If I were to paint out the carpet now, a little at a time, I wonder how much of the glass would be left."
+          ],
+          "ja": [
+            "部屋が五角形だったので、隅がひとつ余った。そこに絵を置いた。カンヴァスの下の縁がじかに床に触れている。腰をかがめて、少しずつ体をずらしてゆく。あるところで左右の壁と床の境が、カンヴァスの縁を越え、赤い絨毯の両脇を通って絵の奥まで延びた。",
+            "ホルバインの《大使たち》で、二人の足もとを斜めに横切る、あの灰白色の細長いものを思い出す。絵の右手に回って、間近から眺めてようやく頭蓋骨だとわかる。私が好きなのは、頭蓋骨が見慣れたかたちを取り戻すちょうどその場所から見ると、さっきまであんなにまっすぐに立っていた二人の大使のほうが、今度はひどく歪んでしまうことだ。",
+            "二つの部屋がつながる場所は、どうにか見つかった。ひとつの湖のほうが、どうしてもつながらない。",
+            "二つの水面を隔てているのは、どれほどの幅の壁なのだろう。それとも、どれほどの長さの時間なのだろう。二つの窓の外が同じ日の夕暮れかどうかさえ、もう心もとない。",
+            "部屋には古い油絵に見るような柔らかな光が満ちている。ところが絨毯に落ちたとたん、暗い赤が安物の照明を当てたときのように、うっすらと不気味な光を帯びる。長いあいだここにあった家具は運び出され、四本の脚が残した浅いくぼみには埃がたまり、毛足のあいだに黴の染みがじわじわと広がっている。",
+            "絨毯に黴が生えるほどの時が過ぎたのに、あのさざ波はまだ隣の窓に顔を出さない。",
+            "からくりはとうに見抜いたつもりで、私はまだ待っている。窓の外のあの静けさに、ようやく絶望のようなものを覚える。",
+            "けれども、あのさざ波が本当にこちらへ渡ってこられないのなら、どうしてあんなにも柔らかな力でガラスを震わせて砕き、足もとの絨毯を濡らすことができたのだろう。",
+            "こんなに腰をかがめていると、部屋と鼻先が触れ合いそうになる。二つの窓もこちらを見ている。両目のあいだで白い窓枠がつながり、うっすらと眉のあたりの骨や鼻筋が見えてくる。口をあけている。抜け落ちた歯が何本か、暗い赤の舌の上に散らばっている。",
+            "老子に口をあけて見せた老人のことを思い出す。舌はまだあるか。あります。では歯は。もうありません。口をあけて見せるだけで水のことをあれほど語れるようになるには、あそこまで年を取らなければならないのかもしれない。",
+            "ただ、私はこの口にガラスの歯を描き込んでしまった。柔らかな舌がすっかり朽ちたあとも、歯はそこに残る。",
+            "ところが、ガラスの破片を描くのに、私がいちばん手を入れたのは、その下の絨毯だった。ここの赤をほんの少し濃くする。そこを通る線をわずかにずらす。割れ口に沿ってひとすじの光を残す。するとガラスが現れる。",
+            "いま、カンヴァスから絨毯を少しずつ消していったら、ガラスはどれだけ残るだろう。"
+          ]
+        },
         caption: { zh: "展示空间", en: "painting on site", ja: "展示空間" }
       }
     ];
