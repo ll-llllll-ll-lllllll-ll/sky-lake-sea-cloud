@@ -1261,7 +1261,6 @@ function renderRoom(item) {
     if (item.slug === "room-by-the-lake" && image.paragraphs) {
       html += '<div class="lake-essay">' + localised(image.paragraphs).map(function(paragraph) {
         var text = escapeHtml(paragraph);
-        if (state.lang === "en") text = text.replace("The Ambassadors", "<em>The Ambassadors</em>");
         return "<p>" + text + "</p>";
       }).join("") + "</div>";
     }
@@ -1637,7 +1636,6 @@ render();
         paragraphs: {
           "zh": [
             "我把这幅画搁在一间五角形的屋子里，正好占了多出来的那一角。画布的下沿挨着地板。我得弯下腰来，慢慢挪动，直到两侧的墙脚越过画布的边缘，沿着红地毯一直伸进画里。",
-            "我想起小汉斯·霍尔拜因的《大使们》里，斜斜地掠过两人脚前的那一抹灰白。走到画的右侧，贴近了看，才认出一颗头骨。我喜欢的是，恰好在那颗头骨恢复了寻常模样的地方，两位原本站得端端正正的大使却歪了。",
             "我倒是找到了一个能把两间屋子接在一起的位置。湖却没能和它自己接上。",
             "隔在这两片水面之间的，究竟是多宽的一堵墙，还是多久的一段时间？我甚至拿不准，两扇窗外是不是同一个傍晚。",
             "屋里浮着一层旧油画里常有的柔光。红地毯给这光一照，暗红里却泛出一层怪异的亮，倒像是屋里拧上了一只廉价的灯泡。一件家具在这里摆了许多年，搬走以后，四只脚压出的浅坑里积了灰，霉斑在绒毛间慢慢洇开。",
@@ -1652,7 +1650,6 @@ render();
           ],
           "en": [
             "I set the painting in the extra corner of a five-sided room, its lower edge resting on the floor. I had to bend down and shift my weight a little at a time until the lines where the walls met the floor ran on past the edges of the canvas, along either side of the red carpet.",
-            "In Holbein’s The Ambassadors, a long, pale streak runs diagonally across the floor at the feet of the two men. Only when you come up close on the right do you recognize a skull. What I like is that from the very spot where the skull resumes its familiar proportions, the two ambassadors, who stood so straight a moment ago, have gone quite askew.",
             "I did find a place where the two rooms joined. I couldn’t get the lake to meet itself.",
             "How wide a wall separates those two stretches of water? Or should I be asking how much time has elapsed between them? I wonder if the two windows even look out on the same evening.",
             "The room has the soft light of an old painting. On the carpet it gives the dark red a faint, eerie glow I associate with cheap electric light. A piece of furniture stood here for years. Dust has settled into the four shallow hollows its feet left behind, and patches of mold are slowly spreading through the pile.",
@@ -1667,7 +1664,6 @@ render();
           ],
           "ja": [
             "部屋が五角形だったので、隅がひとつ余った。そこに絵を置いた。カンヴァスの下の縁がじかに床に触れている。腰をかがめて、少しずつ体をずらしてゆく。あるところで左右の壁と床の境が、カンヴァスの縁を越え、赤い絨毯の両脇を通って絵の奥まで延びた。",
-            "ホルバインの《大使たち》で、二人の足もとを斜めに横切る、あの灰白色の細長いものを思い出す。絵の右手に回って、間近から眺めてようやく頭蓋骨だとわかる。私が好きなのは、頭蓋骨が見慣れたかたちを取り戻すちょうどその場所から見ると、さっきまであんなにまっすぐに立っていた二人の大使のほうが、今度はひどく歪んでしまうことだ。",
             "二つの部屋がつながる場所は、どうにか見つかった。ひとつの湖のほうが、どうしてもつながらない。",
             "二つの水面を隔てているのは、どれほどの幅の壁なのだろう。それとも、どれほどの長さの時間なのだろう。二つの窓の外が同じ日の夕暮れかどうかさえ、もう心もとない。",
             "部屋には古い油絵に見るような柔らかな光が満ちている。ところが絨毯に落ちたとたん、暗い赤が安物の照明を当てたときのように、うっすらと不気味な光を帯びる。長いあいだここにあった家具は運び出され、四本の脚が残した浅いくぼみには埃がたまり、毛足のあいだに黴の染みがじわじわと広がっている。",
